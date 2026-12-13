@@ -6,22 +6,37 @@ I published the [held-out results and per-scene data](results/README.md), the [e
 
 ## Reproduce the experiment
 
-Use Python 3.11. I use PyTorch with CUDA where available. For a GPU install, use the CUDA build compatible with the host driver and then install the remaining project dependencies.
+I used Python 3.11.9 on Windows, with the dependency versions in `requirements.txt`. For the reported GPU runs I installed the CUDA 12.8 build of PyTorch 2.10.0. Run the first PyTorch command below for that build. For CPU execution, use the second command instead. CUDA is considerably faster for the full benchmark.
 
 ```powershell
-python -m pip install -r requirements.txt
+python -m venv .venv
+$python = ".\.venv\Scripts\python.exe"
+& $python -m pip install torch==2.10.0+cu128 --index-url https://download.pytorch.org/whl/cu128
+# CPU alternative to the preceding command:
+# & $python -m pip install torch==2.10.0 --index-url https://download.pytorch.org/whl/cpu
+& $python -m pip install -r requirements.txt
+& $python -m pip check
 New-Item -ItemType Directory -Force data
 curl.exe --fail --location --output data/data_raw.zip https://download.pangaea.de/dataset/940950/files/data_raw.zip
-python experiment.py split
-python experiment.py tune
-python experiment.py classical
-python experiment.py train
-python experiment.py deep
-python summarize.py
-python case_study.py
+& $python experiment.py split
+& $python experiment.py tune
+& $python experiment.py classical --workers 3
+& $python experiment.py train
+& $python experiment.py deep
+& $python summarize.py
+& $python case_study.py
+& $python sensitivity.py evaluate
+& $python sensitivity.py summarize
+& $python verify_replay.py
 ```
 
+Use `--workers 1` for classical evaluation on a machine with less memory. If the archive is already downloaded, pass `--archive path/to/data_raw.zip` to each command that reads the archive. Its SHA-256 is in the dataset card.
+
 The ZIP can stay compressed. The split command creates `split.json` from its released scene inventory. Mapple and Columbia retain their official test assignment. I use a deterministic hash of acquisition date to hold out about 10% of training dates within each glacier. All scenes on a given date for that glacier stay together. Re-running the split checks that the existing manifest matches the archive.
+
+## Dataset preprocessing
+
+I start from CaFFe's released, calibrated, multilooked, and geocoded SAR images. I decode intensities to floating-point values in the stored numeric range, treat zero intensity as unavailable for local speckle statistics, and apply each speckle filter independently before intensity rescaling. I divide by the 99.5th percentile of positive values in the original scene and clip to `[0,1]`. I apply the same scale to all filter variants of that scene. For U-Net I use the unfiltered input, decode the four zone classes, and keep the original pixel spacing when making training crops and assembling test predictions. I leave the reference fronts on their original grids.
 
 The default training command uses seeds 16, 42 and 73 and twelve epochs per seed. I prepare twelve fixed 128 × 128 crops per training scene, sample four per epoch, and evaluate validation zone IoU on four fixed crops per validation scene. I use full native-resolution test scenes with overlapping tiles. CUDA is selected automatically for U-Net and phase congruency when it is available. Use `--seed` to restart one seed independently.
 
@@ -34,6 +49,8 @@ The default training command uses seeds 16, 42 and 73 and twelve epochs per seed
 | `preprocessing-test.csv`, `preprocessing-summary.csv`, `filter-comparison.png` | Inspect the preprocessing ablation. I use one normalization scale from each unfiltered scene for its before-and-after images. |
 | `summary.csv`, `summary-by-*.csv`, `unet-summary.json` | Inspect aggregate results and separate effects by glacier, sensor and annotation quality. |
 | `paired-ablations.csv` | Compare filter and refinement settings scene by scene. The distance change uses pairs with two valid fronts and the missing change uses all scenes. |
+| `intensity-test.csv`, `intensity-summary.csv`, `intensity-paired.csv` | Isolate percentile scaling, clipping, and the minimum component length for the two unfiltered classical detectors at fixed thresholds. |
+| `matched-scenes.csv`, `full-coverage-comparison.csv` | Compare all methods on the exact same detected scenes for each U-Net seed, and report detection coverage on all 122 scenes. |
 | `unet-zone-summary.csv`, `*-median.png`, `*-worst.png`, `*-median-detected.png` | Inspect zone segmentation and front overlays. The figure choices follow the first U-Net seed's scene ranking within each glacier. I also show a median case among scenes with a detected U-Net front when available. |
 | `zone-case-diagnostics.csv` and `figures/zone-failures.png` | Check the predicted surface zones and remaining candidate front pixels in the first seed's hardest case on each test glacier. |
 

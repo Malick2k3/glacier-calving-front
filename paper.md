@@ -16,7 +16,7 @@ I ask how much changing the speckle filter affects the front obtained by a fixed
 
 ## 2. Data
 
-I use the 681 SAR scenes released with CaFFe. The benchmark provides a rasterized calving-front line, a four-class zone mask, pixel spacing, a date, a satellite identifier, an annotation-quality factor, and a polygon delimiting the dynamic front search area. The four classes are no-information, rock outcrop, glacier, and ocean including ice mélange. CaFFe already applies calibration, multilooking and geocoding before distributing the imagery. I apply my filters to the distributed positive grayscale intensities and treat zero intensity as unavailable for local filter statistics. [Dataset and metadata](https://doi.pangaea.de/10.1594/PANGAEA.940950) · [Data generation](https://essd.copernicus.org/articles/14/4287/2022/#section3)
+I use the 681 SAR scenes released with CaFFe. The benchmark provides a rasterized calving-front line, a four-class zone mask, pixel spacing, a date, a satellite identifier, an annotation-quality factor, and a polygon delimiting the dynamic front search area. The four classes are no-information, rock outcrop, glacier, and ocean including ice mélange. I start from CaFFe's calibrated, multilooked, and geocoded imagery. I decode grayscale pixels to floating point by dividing by 255 or 65,535 according to the stored bit depth. I exclude zero-intensity pixels from local filter statistics and leave the reference fronts on their native grids. [Dataset and metadata](https://doi.pangaea.de/10.1594/PANGAEA.940950) · [Data generation](https://essd.copernicus.org/articles/14/4287/2022/#section3)
 
 I assign 502 scenes to training and 57 to validation. I group images by acquisition date within each development glacier before assigning the dates to a partition. I preserve the 122 original test scenes, including 65 from Columbia and 57 from Mapple. The same scene list applies to all model seeds and test comparisons. I distribute it in `split.json`.
 
@@ -25,6 +25,8 @@ I assign 502 scenes to training and 57 to validation. I group images by acquisit
 ### 3.1 Adaptive speckle filters
 
 I use identical 5 × 5 neighborhoods to compare Lee, Frost and Gamma-MAP filtering. I preserve the scene's scale across filter conditions by dividing the outputs by the 99.5th percentile of the original positive SAR pixels and clipping to the unit interval. I use the unfiltered image as the control.
+
+To isolate the contributions of percentile scaling and clipping, I apply both classical detectors to the decoded unfiltered intensities, to the percentile-scaled intensities with clipping disabled, and to the original scaled and clipped control. I also disable the minimum component length for the scaled and clipped input. I freeze the original validation thresholds, released search polygons, and edge stage in these comparisons. I compare the conditions on the same 122 scenes. This sensitivity analysis covers the classical detector inputs and component rule.
 
 ![Before-and-after speckle filtering on a Crane Glacier training scene](figures/preprocessing-training-example.png)
 
@@ -50,6 +52,8 @@ I use a U-Net with three encoder and decoder levels, group normalization, skip c
 
 For every scene with a detected front, I find the nearest reference pixel to each predicted pixel and the nearest predicted pixel to each reference pixel. I multiply by the pixel spacing in meters. Pooled symmetric mean distance error (MDE) is the sum of those distances divided by the number of directed matches across eligible scenes. Symmetric Hausdorff distance is the largest such distance for a scene, and I report its scene mean. I count absent predictions separately and use all scenes for mean Dice and IoU. Exact overlap gives zero credit to an otherwise near-parallel front shifted by one pixel, so I interpret both overlap and distance. [CaFFe evaluation protocol](https://essd.copernicus.org/articles/14/4287/2022/#section5)
 
+To compare localization with equal scene coverage, I also evaluate all three methods on the intersection of scenes where all returned a front, separately for each U-Net seed. I use the unfiltered classical edge baselines and report full-set detection coverage separately from the matched-scene MDE. The matched comparison describes the scenes that U-Net could detect.
+
 I measure image processing effects using a coefficient of variation over eligible ocean pixels away from the annotated front and a Sobel gradient near the hand-traced front. These metrics serve as proxies for smoothing and edge strength. The ocean variation can also reflect waves or sea ice, and the gradient measures local contrast as well as the desired boundary.
 
 ## 4. Results and discussion
@@ -63,6 +67,14 @@ I measure image processing effects using a coefficient of variation over eligibl
 | Zone U-Net, mean of 3 seeds | 2,404 | 6,366 | 0.00087% | 0.00044% | 86.3 |
 
 Both unfiltered classical methods return candidate fronts in all scenes. Their exact overlap remains low. The overlays show why coverage and accuracy need separate interpretation. On the Columbia example in Figure 2, both classical methods produce many edges on textured terrain and ice away from the cyan reference. The U-Net produces a smaller set of lines displaced from the annotated branches. The same glacier's unfiltered classical MDE is 2,439 m for Canny and 2,447 m for phase congruency. On Mapple, the respective values are 754 m and 776 m.
+
+| U-Net seed | Matched scenes of 122 | Canny MDE (m) | Phase MDE (m) | U-Net MDE (m) |
+|---|---:|---:|---:|---:|
+| 16 | 48 | 2,439 | 2,369 | 2,238 |
+| 42 | 34 | 2,423 | 2,401 | 2,234 |
+| 73 | 25 | 2,150 | 2,152 | 2,740 |
+
+On the same detected scenes, U-Net has a lower pooled MDE than both classical baselines for seeds 16 and 42 and a higher pooled MDE for seed 73. It also has higher mean Hausdorff distance and lower exact overlap than both classical baselines on all three matched subsets. Because both classical baselines produce candidates on all 122 scenes, the matched counts show the test coverage of each U-Net seed. On the full set, the mean scene distance with a scene-diagonal penalty for misses is 1.49 km for Canny, 1.53 km for phase congruency, and 13.90–17.86 km across the U-Net seeds. That penalty score uses a separate aggregation from pooled MDE and makes the effect of missed scenes explicit.
 
 ![Multiple false front candidates on Columbia Glacier](figures/columbia-front-overlay.png)
 
@@ -82,6 +94,16 @@ I average the intensity and gradient measurements over scenes. Each distance cha
 All three filters raise the pooled MDE of both raw-edge detectors. The unfiltered Canny pooled MDE is 2,372 m, and the filtered values range from 2,503 to 2,522 m. The phase-congruency values rise from 2,347 m to between 2,383 and 2,408 m. The pooled metric weights scenes by the number of directed point distances, including predicted front pixels. Filtering changes the amount of predicted line and therefore changes these weights. I report both aggregations because they answer different questions.
 
 Closing raises mean paired distance by 17.2 m on unfiltered Canny and by 12.1 m on unfiltered phase congruency. After closing, active contours lower mean paired distance by 5.7–17.6 m for filtered Canny on scenes with detections in both stages. The filtered Canny variants each miss one scene after closing and remain at one miss after the contour stage. Adding active contours raises mean paired distance for every phase-congruency condition, including a 7.7 m increase on unfiltered input. The full table covers all 24 classical configurations.
+
+### Input scaling, clipping, and component length
+
+| Change | Paired Canny Δ MDE (m) | Paired phase Δ MDE (m) | Change in misses |
+|---|---:|---:|---:|
+| Add percentile scaling | 0.0 | 0.0 | 0 for both |
+| Add clipping to scaled input | 0.0 | 0.0 | 0 for both |
+| Remove the 750 m component rule | +70.3 | +35.3 | 0 for both |
+
+I observe identical detection scores for decoded, scaled, and scaled-and-clipped input in the unfiltered edge configuration. The 99.5th percentile of positive pixels equals 1.0 after decoding on all 122 test scenes, so percentile scaling and clipping leave those unfiltered inputs numerically identical. Removing the component rule increases mean paired distance for both detectors while both still produce candidates for all 122 scenes. This comparison measures sensitivity at the frozen operating point for the two unfiltered classical detectors.
 
 ### U-Net training seeds
 

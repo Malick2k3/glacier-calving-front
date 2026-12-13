@@ -1,0 +1,7 @@
+method,condition,control,scenes,matched_fronts,paired_mde_change_m,missing_change
+canny,scale-only,native,122,122,0.0,0
+canny,scale-and-clip,scale-only,122,122,0.0,0
+canny,no-length-cutoff,scale-and-clip,122,122,70.30991262785456,0
+phase,scale-only,native,122,122,0.0,0
+phase,scale-and-clip,scale-only,122,122,0.0,0
+phase,no-length-cutoff,scale-and-clip,122,122,35.270422542376494,0

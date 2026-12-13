@@ -4,6 +4,7 @@ import argparse
 import csv
 import json
 from collections import defaultdict
+from concurrent.futures import ProcessPoolExecutor
 from itertools import product
 from pathlib import Path
 
@@ -48,8 +49,9 @@ def processing_measurements(raw, filtered, diagnostic, edge_band):
                 front_gradient_raw=edge_raw, front_gradient_filtered=edge_filtered)
 
 
-def classical(caffe, scenes, output, selected=None):
+def classical(caffe, scenes, output, selected=None, *, predictions=None):
     tuning = selected is None
+    predictions = output / "predictions" if predictions is None else predictions
     rows = []
     diagnostics = []
     for index, scene in enumerate(scenes):
@@ -93,7 +95,7 @@ def classical(caffe, scenes, output, selected=None):
                     if not tuning:
                         full_prediction = np.zeros(intensity.shape, dtype=bool)
                         full_prediction[region] = prediction
-                        save_mask(output / "predictions" / f"{method}-{filter_name}-{stage}" / f"{scene}.png",
+                        save_mask(predictions / f"{method}-{filter_name}-{stage}" / f"{scene}.png",
                                   full_prediction)
         print(f"classical scene {index + 1}/{len(scenes)} {scene}", flush=True)
     save_csv(output / ("classical-validation.csv" if tuning else "classical-test.csv"), rows)
@@ -110,6 +112,32 @@ def classical(caffe, scenes, output, selected=None):
         save_json(output / "selected.json", tuned)
     else:
         save_csv(output / "preprocessing-test.csv", diagnostics)
+
+
+def classical_worker(archive, scenes, output, selected, predictions):
+    import torch
+
+    torch.set_num_threads(2)
+    with Caffe(archive) as caffe:
+        classical(caffe, scenes, output, selected, predictions=predictions)
+
+
+def parallel_classical(archive, scenes, output, selected, workers):
+    parts = [output / f"classical-part-{index}" for index in range(workers)]
+    with ProcessPoolExecutor(max_workers=workers) as pool:
+        futures = [pool.submit(classical_worker, archive, scenes[index::workers], part, selected,
+                               output / "predictions") for index, part in enumerate(parts)]
+        for future in futures:
+            future.result()
+    for filename, per_scene in (("classical-test.csv", len(FILTERS) * len(THRESHOLDS) * len(STAGES)),
+                                ("preprocessing-test.csv", len(FILTERS))):
+        rows = []
+        for part in parts:
+            with (part / filename).open(newline="", encoding="utf-8") as file:
+                rows.extend(csv.DictReader(file))
+        if len(rows) != len(scenes) * per_scene or {row["scene"] for row in rows} != set(scenes):
+            raise ValueError(f"Incomplete parallel output for {filename}")
+        save_csv(output / filename, rows)
 
 
 def deep(caffe, scenes, output):
@@ -169,9 +197,12 @@ def main():
     parser.add_argument("--epochs", type=int, default=12)
     parser.add_argument("--size", type=int, default=128)
     parser.add_argument("--seed", type=int, choices=SEEDS)
+    parser.add_argument("--workers", type=int, default=1, help="Processes for classical evaluation")
     args = parser.parse_args()
     if args.epochs < 1 or args.size < 16 or args.size % 8:
         parser.error("Use at least one epoch and a patch size divisible by eight")
+    if args.workers < 1:
+        parser.error("Use at least one worker")
     with Caffe(args.archive) as caffe:
         split = save_split(caffe, args.split)
         print({name: len(scenes) for name, scenes in split.items()}, flush=True)
@@ -179,7 +210,12 @@ def main():
             classical(caffe, split["val"], args.output)
         elif args.step == "classical":
             selected = json.loads((args.output / "selected.json").read_text(encoding="utf-8"))
-            classical(caffe, split["test"], args.output, selected)
+            if args.workers == 1:
+                classical(caffe, split["test"], args.output, selected)
+            elif args.workers <= len(split["test"]):
+                parallel_classical(args.archive, split["test"], args.output, selected, args.workers)
+            else:
+                parser.error("Use at most one worker per test scene")
         elif args.step == "train":
             from unet import prepare_crops, train
             train_bank = prepare_crops(caffe, split["train"], args.size, 12)

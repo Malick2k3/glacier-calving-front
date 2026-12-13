@@ -49,9 +49,10 @@ def despeckle(image, method, size=5, looks=4.0, damping=2.0):
     return np.where(valid, result, 0).astype(np.float32)
 
 
-def normalize(image, reference=None):
+def normalize(image, reference=None, *, clip=True):
     """Use the raw scene's scale for all filtered variants of that scene."""
     reference = image if reference is None else reference
     valid = reference > 0
     upper = np.percentile(reference[valid], 99.5) if valid.any() else 1
-    return np.clip(image / max(upper, EPS), 0, 1).astype(np.float32)
+    scaled = image / max(upper, EPS)
+    return (np.clip(scaled, 0, 1) if clip else scaled).astype(np.float32)
