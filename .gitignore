@@ -1,0 +1,8 @@
+/data/
+/runs/
+/.venv/
+/.cuda-deps/
+/deliverables/
+/proposal.pdf
+__pycache__/
+*.pyc
