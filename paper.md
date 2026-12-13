@@ -2,11 +2,11 @@
 
 **El Hadji Malick Niang**
 
-Computer Vision · Project #16 · Methods draft
+Computer Vision · Project #16
 
 ## Abstract
 
-I investigate how three adaptive speckle filters affect the localization of marine-terminating glacier fronts in synthetic aperture radar imagery. I compare Lee, Frost and Gamma-MAP filtering with unfiltered input for Canny and phase-congruency detectors. A compact four-zone U-Net provides a learned comparison. I use CaFFe's held-out Mapple and Columbia glaciers and a fixed development split from the remaining five glaciers. I evaluate localization using symmetric mean distance error and Hausdorff distance, and report overlap and missing detections. Results and conclusions are pending the benchmark runs.
+I investigate how three adaptive speckle filters affect the localization of marine-terminating glacier fronts in synthetic aperture radar imagery. I evaluate Lee, Frost and Gamma-MAP with Canny and phase congruency on 122 held-out CaFFe scenes and compare both classical methods with a compact four-zone U-Net. The filters reduce ocean-area intensity variation by 14–22% and reference-front gradient strength by 33–46%. Neither classical detector improves its pooled mean distance error (MDE) after filtering. Unfiltered phase congruency gives the lowest pooled MDE among the classical configurations at 2,347 m. The U-Net has a pooled MDE of 2,404 ± 291 m across three seeds when it detects a front and misses 70.8% of scenes on average. Scene-paired results show that the direction of the filter effect depends on the detector and glacier.
 
 ## 1. Introduction
 
@@ -18,7 +18,7 @@ I ask how much changing the speckle filter affects the front obtained by a fixed
 
 I use the 681 SAR scenes released with CaFFe. The benchmark provides a rasterized calving-front line, a four-class zone mask, pixel spacing, a date, a satellite identifier, an annotation-quality factor, and a polygon delimiting the dynamic front search area. The four classes are no-information, rock outcrop, glacier, and ocean including ice mélange. CaFFe already applies calibration, multilooking and geocoding before distributing the imagery. I apply my filters to the distributed positive grayscale intensities and treat zero intensity as unavailable for local filter statistics. [Dataset and metadata](https://doi.pangaea.de/10.1594/PANGAEA.940950) · [Data generation](https://essd.copernicus.org/articles/14/4287/2022/#section3)
 
-I assign 502 scenes to training and 57 to validation. I group images by acquisition date within each development glacier before assigning the dates to a partition. I reserve the 122 original test scenes from Columbia and Mapple for evaluation. The same scene list applies to all model seeds and test comparisons. I distribute it in `split.json`.
+I assign 502 scenes to training and 57 to validation. I group images by acquisition date within each development glacier before assigning the dates to a partition. I preserve the 122 original test scenes, including 65 from Columbia and 57 from Mapple. The same scene list applies to all model seeds and test comparisons. I distribute it in `split.json`.
 
 ## 3. Methods
 
@@ -38,13 +38,13 @@ I use identical 5 × 5 neighborhoods to compare Lee, Frost and Gamma-MAP filteri
 
 ### 3.2 Classical detection and contour refinement
 
-I use Canny with a Gaussian scale of 1.2 pixels, nonmaximum suppression, and hysteresis. In the phase-congruency detector, I compute oriented log-Gabor responses at four scales and six orientations, subtract a Rayleigh-based noise estimate, and retain responses with agreement across scales. I thin the directional response and apply hysteresis. For each detector I choose one threshold pair on raw validation images by minimizing mean scene distance with the scene diagonal charged for a missing prediction. I hold these thresholds fixed when changing filters. [Canny, 1986](https://doi.org/10.1109/TPAMI.1986.4767851) · [Kovesi, 2000](https://doi.org/10.1007/s004260000024)
+I use Canny with a Gaussian scale of 1.2 pixels, nonmaximum suppression, and hysteresis. In the phase-congruency detector, I reflect-pad the search crop to FFT-friendly dimensions and compute oriented log-Gabor responses at four scales and six orientations. I subtract a Rayleigh-based noise estimate and retain responses with agreement across scales. I thin the directional response and apply hysteresis. I select one threshold pair per detector on unfiltered validation images by minimizing mean scene distance with the scene diagonal charged for a missing prediction. This yields (0.12, 0.24) for Canny and (0.04, 0.09) for phase congruency. I hold these thresholds fixed across filter conditions. [Canny, 1986](https://doi.org/10.1109/TPAMI.1986.4767851) · [Kovesi, 2000](https://doi.org/10.1007/s004260000024)
 
 I compare three stages. First I keep eligible edges inside the released front search polygon. Second I apply binary closing and skeletonization to link nearby fragments. Third I use a morphological geodesic active contour, initialized from those fragments and constrained to a narrow corridor. I retain the initial component if refinement leaves no corresponding contour. I discard components shorter than the CaFFe paper's 750-meter threshold, implemented as a minimum pixel count using the per-scene spacing. [Morphological active contours](https://doi.org/10.1109/TPAMI.2013.106) · [CaFFe post-processing](https://essd.copernicus.org/articles/14/4287/2022/#section4)
 
 ### 3.3 Learned zone segmentation
 
-I use a U-Net with three encoder and decoder levels, group normalization, skip connections and a four-class output. I train on native-resolution 128 × 128 patches, drawing four per scene per epoch, including samples centered on zone boundaries. I apply random right-angle rotation and optimize weighted multiclass cross-entropy with AdamW. I use twelve epochs per seed and select checkpoints by validation zone IoU for seeds 16, 42, and 73. I blend overlapping tile probabilities on the original grid. I extract the ocean-side border adjacent to glacier from the largest predicted ocean component and apply the common search polygon and component threshold. [Ronneberger, Fischer and Brox, 2015](https://arxiv.org/abs/1505.04597) · [CaFFe zone segmentation](https://doi.org/10.5194/essd-14-4287-2022)
+I use a U-Net with three encoder and decoder levels, group normalization, skip connections and a four-class output. I prepare twelve native-resolution 128 × 128 crops per training scene, including six samples centered on available zone boundaries. I draw four per scene per epoch, apply random right-angle rotation, and optimize weighted multiclass cross-entropy with AdamW. I use twelve epochs per seed and select checkpoints by zone IoU on four fixed crops per validation scene. The training seeds are 16, 42, and 73. I blend test tiles at 25% nominal overlap on the original grid. I extract the ocean-side border adjacent to glacier from the largest predicted ocean component and apply the common search polygon and component threshold. [Ronneberger, Fischer and Brox, 2015](https://arxiv.org/abs/1505.04597) · [CaFFe zone segmentation](https://doi.org/10.5194/essd-14-4287-2022)
 
 ### 3.4 Evaluation
 
@@ -54,9 +54,59 @@ I measure image processing effects using a coefficient of variation over eligibl
 
 ## 4. Results and discussion
 
-I will report the full preprocessing and contour ablation, the U-Net mean and sample standard deviation for three seeds, and breakdowns for Columbia and Mapple. The first seed's median and worst scene by distance with missing predictions penalized will determine the case-study overlays. I will inspect whether the methods miss individual front branches, follow shorelines, or mistake mélange for glacier ice.
+### Front detection on the held-out scenes
 
-I will interpret differences in light of the supplied search polygons, the sensor and resolution mix, the uncertainty of the annotations, and the small number of test glaciers. The compact U-Net uses unfiltered input as a learned reference point, so the filter ablation estimates effects on the two classical pipelines.
+| Method | Pooled MDE (m) | Mean Hausdorff (m) | Front Dice | Front IoU | Missing of 122 |
+|---|---:|---:|---:|---:|---:|
+| Unfiltered Canny | 2,372 | 4,449 | 1.42% | 0.72% | 0 |
+| Unfiltered phase congruency | 2,347 | 4,431 | 2.42% | 1.26% | 0 |
+| Zone U-Net, mean of 3 seeds | 2,404 | 6,366 | 0.00087% | 0.00044% | 86.3 |
+
+Both unfiltered classical methods return candidate fronts in all scenes. Their exact overlap remains low. The overlays show why coverage and accuracy need separate interpretation. On the Columbia example in Figure 2, both classical methods produce many edges on textured terrain and ice away from the cyan reference. The U-Net produces a smaller set of lines displaced from the annotated branches. The same glacier's unfiltered classical MDE is 2,439 m for Canny and 2,447 m for phase congruency. On Mapple, the respective values are 754 m and 776 m.
+
+![Multiple false front candidates on Columbia Glacier](figures/columbia-front-overlay.png)
+
+*Figure 2. Columbia Glacier on 10 February 2014, selected as the median-distance case among detected fronts for U-Net seed 16. Cyan marks the reference, amber shows predictions, and white shows overlap. Line dilation is for display.*
+
+### Filter and refinement ablation
+
+| Filter | Ocean intensity CV | Front gradient | Canny change (m) | Phase change (m) |
+|---|---:|---:|---:|---:|
+| Unfiltered | 1.141 | 0.164 | 0.0 | 0.0 |
+| Lee | 0.889 | 0.088 | +35.2 | −24.8 |
+| Frost | 0.892 | 0.090 | +31.3 | −22.7 |
+| Gamma-MAP | 0.978 | 0.109 | +20.9 | −10.3 |
+
+I average the intensity and gradient measurements over scenes. Each distance change is the mean of filtered minus unfiltered scene MDE before closing, pairing the same 122 scenes. Negative values indicate closer fronts under this scene-weighted metric. Each filter raises Canny's mean paired error and lowers phase congruency's mean paired error. For Lee, the mean Canny change is +94.4 m on Columbia and −32.3 m on Mapple. The corresponding phase changes are −71.0 m and +27.8 m.
+
+All three filters raise the pooled MDE of both raw-edge detectors. The unfiltered Canny pooled MDE is 2,372 m, and the filtered values range from 2,503 to 2,522 m. The phase-congruency values rise from 2,347 m to between 2,383 and 2,408 m. The pooled metric weights scenes by the number of directed point distances, including predicted front pixels. Filtering changes the amount of predicted line and therefore changes these weights. I report both aggregations because they answer different questions.
+
+Closing raises mean paired distance by 17.2 m on unfiltered Canny and by 12.1 m on unfiltered phase congruency. After closing, active contours lower mean paired distance by 5.7–17.6 m for filtered Canny on scenes with detections in both stages. The filtered Canny variants each miss one scene after closing and remain at one miss after the contour stage. Adding active contours raises mean paired distance for every phase-congruency condition, including a 7.7 m increase on unfiltered input. The full table covers all 24 classical configurations.
+
+### U-Net training seeds
+
+| Seed | MDE (m) | Mean Hausdorff (m) | Front Dice | Front IoU | Missing of 122 |
+|---|---:|---:|---:|---:|---:|
+| 16 | 2,238 | 6,114 | 0.0026% | 0.0013% | 74 |
+| 42 | 2,234 | 5,750 | 0% | 0% | 88 |
+| 73 | 2,740 | 7,235 | 0% | 0% | 97 |
+| Mean ± sample SD | 2,404 ± 291 | 6,366 ± 774 | 0.00087% ± 0.00151% | 0.00044% ± 0.00076% | 86.3 ± 11.6 |
+
+The distance metrics are conditional on finding a front. Across the three seeds, the model misses an average of 70.8% of scenes. Ocean zone IoU ranges from 1.76% to 3.41% across runs, and no-information IoU ranges from 87.8% to 93.5%. These scores distinguish recognition of missing or masked image areas from the ocean labeling needed to extract a front. I interpret results from this compact model and training regime as evidence about my baseline.
+
+### Zone errors in two absent predictions
+
+I inspect the highest penalized-distance scene within each glacier for seed 16. The reference labels mark 27.6% of the Columbia search region and 74.9% of the Mapple search region as ocean. The U-Net labels only 2.1% and 1.2% as ocean, respectively. In both scenes the largest predicted ocean region has no glacier-adjacent pixels inside the search polygon, so my extraction rule produces an empty front before removing short segments. The zone overlays show the difference directly.
+
+![Observed ocean underprediction and missing fronts on Columbia and Mapple](figures/zone-failures.png)
+
+*Figure 3. Columbia on 11 February 2016 and Mapple on 2 August 2013. Cyan traces the reference front on the SAR inputs. The middle panels show the CaFFe zone labels and the right panels show predictions from U-Net seed 16.*
+
+## 5. Conclusion and limitations
+
+I find that grain reduction alone provides a weak guide to front localization. The three filters reduce intensity variation and weaken the gradient near the reference front. Under a fixed detector threshold they also change which edges survive. The different responses at Columbia and Mapple, and the reversal between pooled and scene-weighted phase results, make the choice of detector and metric part of the answer.
+
+I use the supplied front search polygons, a common pixel window across resolutions, and one fixed filter setting per method. I hold the edge thresholds fixed to measure the effect of the filters at a common operating point. Results may change if I tune thresholds separately by filter or express the filter window in physical units. CaFFe supplies two test glaciers and its front annotations have varying uncertainty. My compact U-Net uses unfiltered input and validation crops for checkpoint selection, so I evaluate filter effects on the classical methods and interpret the neural results in the context of this training regime.
 
 ## References
 

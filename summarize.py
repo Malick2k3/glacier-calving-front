@@ -155,7 +155,11 @@ def main():
         for index, glacier in enumerate(sorted({row["glacier"] for row in deep})):
             cohort = [row for row in deep if row["glacier"] == glacier and int(row["seed"]) == SEEDS[0]]
             ranked = sorted(cohort, key=lambda row: (float(row["selection_m"]), row["scene"]))
-            for label, row in (("median", ranked[len(ranked) // 2]), ("worst", ranked[-1])):
+            detected = [row for row in ranked if not int(row["missing"])]
+            examples = [("median", ranked[len(ranked) // 2]), ("worst", ranked[-1])]
+            if detected:
+                examples.append(("median-detected", detected[len(detected) // 2]))
+            for label, row in examples:
                 render_case(caffe, output, row["scene"], [
                     ("Reference", None), ("Canny", "canny-raw-edges"),
                     ("Phase congruency", "phase-raw-edges"), (f"U-Net (seed {SEEDS[0]})", f"unet-{SEEDS[0]}"),

@@ -1,0 +1,27 @@
+{
+  "mde_m": {
+    "mean": 2403.871209425735,
+    "sd": 291.0826330575729,
+    "seeds_with_metric": 3
+  },
+  "dice": {
+    "mean": 8.723916410749219e-06,
+    "sd": 1.5110266464401568e-05,
+    "seeds_with_metric": 3
+  },
+  "iou": {
+    "mean": 4.365834214913025e-06,
+    "sd": 7.561846677651941e-06,
+    "seeds_with_metric": 3
+  },
+  "hausdorff_m": {
+    "mean": 6366.032826067293,
+    "sd": 773.7889036257441,
+    "seeds_with_metric": 3
+  },
+  "missing_fronts": {
+    "mean": 86.33333333333333,
+    "sd": 11.590225767142474,
+    "seeds_with_metric": 3
+  }
+}

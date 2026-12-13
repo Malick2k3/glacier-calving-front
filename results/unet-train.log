@@ -1,0 +1,50 @@
+{'train': 502, 'val': 57, 'test': 122}
+prepared 50/502 scenes with 12 crops each
+prepared 100/502 scenes with 12 crops each
+prepared 150/502 scenes with 12 crops each
+prepared 200/502 scenes with 12 crops each
+prepared 250/502 scenes with 12 crops each
+prepared 300/502 scenes with 12 crops each
+prepared 350/502 scenes with 12 crops each
+prepared 400/502 scenes with 12 crops each
+prepared 450/502 scenes with 12 crops each
+prepared 500/502 scenes with 12 crops each
+prepared 502/502 scenes with 12 crops each
+prepared 50/57 scenes with 4 crops each
+prepared 57/57 scenes with 4 crops each
+seed=16 epoch=1 loss=1.16203 validation_zone_iou=0.33846
+seed=16 epoch=2 loss=1.01526 validation_zone_iou=0.39465
+seed=16 epoch=3 loss=0.93884 validation_zone_iou=0.37786
+seed=16 epoch=4 loss=0.90996 validation_zone_iou=0.40842
+seed=16 epoch=5 loss=0.88399 validation_zone_iou=0.42363
+seed=16 epoch=6 loss=0.87871 validation_zone_iou=0.42262
+seed=16 epoch=7 loss=0.87592 validation_zone_iou=0.41805
+seed=16 epoch=8 loss=0.86038 validation_zone_iou=0.43642
+seed=16 epoch=9 loss=0.87052 validation_zone_iou=0.41339
+seed=16 epoch=10 loss=0.87076 validation_zone_iou=0.43989
+seed=16 epoch=11 loss=0.85073 validation_zone_iou=0.46263
+seed=16 epoch=12 loss=0.83864 validation_zone_iou=0.46763
+seed=42 epoch=1 loss=1.07173 validation_zone_iou=0.38721
+seed=42 epoch=2 loss=0.96753 validation_zone_iou=0.37817
+seed=42 epoch=3 loss=0.94912 validation_zone_iou=0.39208
+seed=42 epoch=4 loss=0.90471 validation_zone_iou=0.41587
+seed=42 epoch=5 loss=0.88712 validation_zone_iou=0.43161
+seed=42 epoch=6 loss=0.88890 validation_zone_iou=0.42573
+seed=42 epoch=7 loss=0.87901 validation_zone_iou=0.42881
+seed=42 epoch=8 loss=0.87958 validation_zone_iou=0.43994
+seed=42 epoch=9 loss=0.86964 validation_zone_iou=0.42741
+seed=42 epoch=10 loss=0.87125 validation_zone_iou=0.43733
+seed=42 epoch=11 loss=0.86397 validation_zone_iou=0.44537
+seed=42 epoch=12 loss=0.86513 validation_zone_iou=0.43539
+seed=73 epoch=1 loss=1.20244 validation_zone_iou=0.32652
+seed=73 epoch=2 loss=1.03720 validation_zone_iou=0.37179
+seed=73 epoch=3 loss=0.98653 validation_zone_iou=0.36836
+seed=73 epoch=4 loss=0.96367 validation_zone_iou=0.34727
+seed=73 epoch=5 loss=0.93497 validation_zone_iou=0.42569
+seed=73 epoch=6 loss=0.90863 validation_zone_iou=0.43287
+seed=73 epoch=7 loss=0.89542 validation_zone_iou=0.43943
+seed=73 epoch=8 loss=0.87232 validation_zone_iou=0.43592
+seed=73 epoch=9 loss=0.87891 validation_zone_iou=0.43240
+seed=73 epoch=10 loss=0.84659 validation_zone_iou=0.43895
+seed=73 epoch=11 loss=0.85022 validation_zone_iou=0.44308
+seed=73 epoch=12 loss=0.85145 validation_zone_iou=0.45166

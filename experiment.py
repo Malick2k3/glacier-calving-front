@@ -14,7 +14,7 @@ from skimage.filters import sobel
 
 from dataset import Caffe, SEEDS, save_split
 from filters import FILTERS, despeckle, normalize
-from fronts import classical_edges, clean, phase_congruency, refine, score_front, zone_front
+from fronts import FrontReference, classical_edges, clean, phase_congruency, refine, zone_front
 
 THRESHOLDS = {
     "canny": [(0.04, 0.09), (0.08, 0.16), (0.12, 0.24)],
@@ -32,9 +32,9 @@ def crop_roi(mask, margin=32):
             slice(max(0, x.min() - margin), min(mask.shape[1], x.max() + margin + 1)))
 
 
-def score_row(prediction, reference, info, **details):
-    result = score_front(prediction, reference, info["meters"])
-    miss_cost = float(np.hypot(*reference.shape) * info["meters"])
+def score_row(prediction, reference, info, origin=(0, 0), **details):
+    result = reference.score(prediction, origin)
+    miss_cost = float(np.hypot(*reference.mask.shape) * info["meters"])
     result["selection_m"] = miss_cost if result["missing"] else result["mde_m"]
     return dict(**details, **result, **{k: info[k] for k in ("glacier", "date", "sensor", "meters", "quality")})
 
@@ -60,6 +60,8 @@ def classical(caffe, scenes, output, selected=None):
         roi = full_roi[region]
         full_reference = caffe.reference(scene)
         reference = full_reference[region]
+        origin = tuple(axis.start for axis in region)
+        scorer = FrontReference(full_reference, info["meters"])
         raw = intensity[region]
         minimum = int(np.ceil(MIN_LENGTH_M / info["meters"]))
         image0 = normalize(raw, intensity)
@@ -86,11 +88,11 @@ def classical(caffe, scenes, output, selected=None):
                     prediction = clean(edges, roi, minimum, close=stage != "edges")
                     if stage == "contour":
                         prediction = refine(prediction, strength, roi, minimum)
-                    full_prediction = np.zeros(intensity.shape, dtype=bool)
-                    full_prediction[region] = prediction
-                    rows.append(score_row(full_prediction, full_reference, info, scene=scene, method=method,
+                    rows.append(score_row(prediction, scorer, info, origin, scene=scene, method=method,
                                           filter=filter_name, stage=stage, low=setting[0], high=setting[1]))
                     if not tuning:
+                        full_prediction = np.zeros(intensity.shape, dtype=bool)
+                        full_prediction[region] = prediction
                         save_mask(output / "predictions" / f"{method}-{filter_name}-{stage}" / f"{scene}.png",
                                   full_prediction)
         print(f"classical scene {index + 1}/{len(scenes)} {scene}", flush=True)
@@ -130,7 +132,8 @@ def deep(caffe, scenes, output):
             zones = predict(model, image, device, checkpoint["patch_size"])
             limit = int(np.ceil(MIN_LENGTH_M / info["meters"]))
             prediction = zone_front(zones, roi, limit)
-            rows.append(score_row(prediction, reference, info, scene=scene, method="unet",
+            scorer = FrontReference(reference, info["meters"])
+            rows.append(score_row(prediction, scorer, info, scene=scene, method="unet",
                                   filter="raw", stage="zones", seed=seed))
             matrices[scene] = confusion(zones, caffe.zones(scene)).tolist()
             save_mask(output / "predictions" / f"unet-{seed}" / f"{scene}.png", prediction)
@@ -178,9 +181,11 @@ def main():
             selected = json.loads((args.output / "selected.json").read_text(encoding="utf-8"))
             classical(caffe, split["test"], args.output, selected)
         elif args.step == "train":
-            from unet import train
+            from unet import prepare_crops, train
+            train_bank = prepare_crops(caffe, split["train"], args.size, 12)
+            val_bank = prepare_crops(caffe, split["val"], args.size, 4)
             for seed in SEEDS if args.seed is None else [args.seed]:
-                train(caffe, split, args.output / f"unet-{seed}.pt", seed, args.epochs, args.size)
+                train(train_bank, val_bank, args.output / f"unet-{seed}.pt", seed, args.epochs, args.size)
         elif args.step == "deep":
             deep(caffe, split["test"], args.output)
 

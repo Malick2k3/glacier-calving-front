@@ -60,14 +60,14 @@ def tiles(image, size, stride):
 
 
 @torch.inference_mode()
-def predict(model, image, device, size, batch_size=8):
+def predict(model, image, device, size, batch_size=24):
     image = normalize(image)
     model.eval()
     shape = tuple(max(size, dim) for dim in image.shape)
     sums = np.zeros((4, *shape), dtype=np.float32)
     window = np.maximum(np.outer(np.hanning(size), np.hanning(size)), 0.05).astype(np.float32)
     current = []
-    for tile in tiles(image, size, size // 2):
+    for tile in tiles(image, size, size * 3 // 4):
         current.append(tile)
         if len(current) == batch_size:
             accumulate(model, current, device, window, sums)
@@ -94,7 +94,49 @@ def zone_iou(matrix):
     return float(np.mean(hits[union > 0] / union[union > 0]))
 
 
-def train(caffe, split, path, seed, epochs, size, per_scene=4, batch_size=8):
+def prepare_crops(caffe, scenes, size, per_scene):
+    """Build a reusable native-resolution patch bank without revisiting the ZIP each epoch."""
+    rng = np.random.default_rng(1601)
+    images = np.empty((len(scenes), per_scene, size, size), dtype=np.float32)
+    labels = np.empty(images.shape, dtype=np.uint8)
+    for index, scene in enumerate(scenes):
+        image = normalize(caffe.image(scene))
+        truth = caffe.zones(scene)
+        padding = ((0, max(0, size - image.shape[0])), (0, max(0, size - image.shape[1])))
+        image, truth = np.pad(image, padding), np.pad(truth, padding, constant_values=255)
+        valid = (truth[1:] < 4) & (truth[:-1] < 4)
+        points = np.argwhere((truth[1:] != truth[:-1]) & valid)
+        ymax, xmax = image.shape[0] - size, image.shape[1] - size
+        for draw in range(per_scene):
+            if draw % 2 == 0 and len(points):
+                y, x = points[rng.integers(len(points))]
+                y = int(np.clip(y - size // 2, 0, ymax))
+                x = int(np.clip(x - size // 2, 0, xmax))
+            else:
+                y, x = rng.integers(ymax + 1), rng.integers(xmax + 1)
+            images[index, draw] = image[y:y + size, x:x + size]
+            labels[index, draw] = truth[y:y + size, x:x + size]
+        if (index + 1) % 50 == 0 or index + 1 == len(scenes):
+            print(f"prepared {index + 1}/{len(scenes)} scenes with {per_scene} crops each", flush=True)
+    return images, labels
+
+
+@torch.inference_mode()
+def validate(model, bank, device, batch_size):
+    model.eval()
+    images, labels = (array.reshape((-1, *array.shape[-2:])) for array in bank)
+    matrix = np.zeros((4, 4), dtype=np.int64)
+    for begin in range(0, len(images), batch_size):
+        end = begin + batch_size
+        batch = torch.from_numpy(images[begin:end, None]).to(device)
+        pred = model(batch).argmax(dim=1).cpu().numpy().astype(np.uint8)
+        target = labels[begin:end]
+        valid = target < 4
+        matrix += confusion(pred[valid], target[valid])
+    return zone_iou(matrix)
+
+
+def train(train_bank, val_bank, path, seed, epochs, size, per_scene=4, batch_size=16):
     os.environ.setdefault("CUBLAS_WORKSPACE_CONFIG", ":4096:8")
     torch.set_num_threads(min(8, os.cpu_count() or 1))
     torch.use_deterministic_algorithms(True)
@@ -107,41 +149,23 @@ def train(caffe, split, path, seed, epochs, size, per_scene=4, batch_size=8):
     weights = torch.tensor([0.8, 1.5, 1.0, 1.0], device=device)
     best_score = -1.0
     path.parent.mkdir(parents=True, exist_ok=True)
+    images, labels = train_bank
     for epoch in range(epochs):
         model.train()
         batch_x, batch_y = [], []
         losses = []
-        for scene in rng.permutation(split["train"]):
-            image = normalize(caffe.image(scene))
-            truth = caffe.zones(scene)
-            padding = ((0, max(0, size - image.shape[0])), (0, max(0, size - image.shape[1])))
-            image, truth = np.pad(image, padding), np.pad(truth, padding, constant_values=255)
-            # Half the samples are drawn around available class interfaces.
-            boundary = (truth[1:, :] != truth[:-1, :]) & (truth[1:, :] < 4) & (truth[:-1, :] < 4)
-            points = np.argwhere(boundary)
-            for draw in range(per_scene):
-                ymax, xmax = image.shape[0] - size, image.shape[1] - size
-                if draw % 2 == 0 and len(points):
-                    y, x = points[rng.integers(len(points))]
-                    y = int(np.clip(y - size // 2, 0, ymax))
-                    x = int(np.clip(x - size // 2, 0, xmax))
-                else:
-                    y, x = rng.integers(ymax + 1), rng.integers(xmax + 1)
-                crop_x, crop_y = image[y:y + size, x:x + size], truth[y:y + size, x:x + size]
+        for scene in rng.permutation(len(images)):
+            for crop in rng.choice(images.shape[1], per_scene, replace=False):
                 rotations = int(rng.integers(4))
-                batch_x.append(np.rot90(crop_x, rotations))
-                batch_y.append(np.rot90(crop_y, rotations))
+                batch_x.append(np.rot90(images[scene, crop], rotations))
+                batch_y.append(np.rot90(labels[scene, crop], rotations))
                 if len(batch_x) == batch_size:
                     losses.append(update(model, opt, weights, batch_x, batch_y, device))
                     batch_x.clear()
                     batch_y.clear()
         if batch_x:
             losses.append(update(model, opt, weights, batch_x, batch_y, device))
-        matrix = np.zeros((4, 4), dtype=np.int64)
-        for scene in split["val"]:
-            labels = predict(model, caffe.image(scene), device, size)
-            matrix += confusion(labels, caffe.zones(scene))
-        score = zone_iou(matrix)
+        score = validate(model, val_bank, device, batch_size)
         print(f"seed={seed} epoch={epoch + 1} loss={np.mean(losses):.5f} validation_zone_iou={score:.5f}",
               flush=True)
         if score > best_score:
@@ -156,7 +180,13 @@ def update(model, opt, weights, images, labels, device):
     images = torch.from_numpy(np.stack(images)[:, None]).to(device)
     labels = torch.from_numpy(np.stack(labels).astype(np.int64)).to(device)
     opt.zero_grad(set_to_none=True)
-    loss = F.cross_entropy(model(images), labels, weight=weights, ignore_index=255)
+    # Compute weighted cross-entropy without CUDA's nondeterministic spatial NLL kernel.
+    valid = labels != 255
+    classes = labels.masked_fill(~valid, 0)
+    log_probs = F.log_softmax(model(images), dim=1)
+    log_likelihood = log_probs.gather(1, classes[:, None]).squeeze(1)
+    pixel_weights = weights[classes] * valid
+    loss = -(log_likelihood * pixel_weights).sum() / pixel_weights.sum().clamp_min(1e-8)
     loss.backward()
     opt.step()
     return loss.detach().item()

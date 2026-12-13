@@ -1,6 +1,7 @@
 """Adaptive speckle filters for nonnegative intensity images."""
 
 import numpy as np
+import torch
 from scipy import ndimage as ndi
 
 FILTERS = ("raw", "lee", "frost", "gamma_map")
@@ -32,17 +33,19 @@ def despeckle(image, method, size=5, looks=4.0, damping=2.0):
         result = np.where(cv2 <= noise_cv2, mean, np.where(cv2 < 2 * noise_cv2, estimate, image))
     else:
         radius = size // 2
-        padded = np.pad(image, radius, mode="symmetric")
-        numerator = np.zeros_like(image)
-        denominator = np.zeros_like(image)
+        device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+        padded = torch.from_numpy(np.pad(image, radius, mode="symmetric")).to(device)
+        variation = torch.from_numpy(cv2).to(device)
+        numerator = torch.zeros_like(variation)
+        denominator = torch.zeros_like(variation)
         for dy in range(-radius, radius + 1):
             for dx in range(-radius, radius + 1):
                 neighbor = padded[radius + dy:radius + dy + image.shape[0],
                                   radius + dx:radius + dx + image.shape[1]]
-                kernel = np.exp(-damping * cv2 * np.hypot(dy, dx)) * (neighbor > 0)
+                kernel = (-damping * variation * np.hypot(dy, dx)).exp() * (neighbor > 0)
                 numerator += kernel * neighbor
                 denominator += kernel
-        result = numerator / np.maximum(denominator, EPS)
+        result = (numerator / denominator.clamp_min(EPS)).cpu().numpy()
     return np.where(valid, result, 0).astype(np.float32)
 
 
