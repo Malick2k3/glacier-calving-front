@@ -28,6 +28,8 @@ curl.exe --fail --location --output data/data_raw.zip https://download.pangaea.d
 & $python sensitivity.py evaluate
 & $python sensitivity.py summarize
 & $python verify_replay.py
+& $python zero_ablation.py evaluate
+& $python zero_ablation.py summarize
 ```
 
 Use `--workers 1` for classical evaluation on a machine with less memory. If the archive is already downloaded, pass `--archive path/to/data_raw.zip` to each command that reads the archive. Its SHA-256 is in the dataset card.
@@ -50,6 +52,7 @@ The default training command uses seeds 16, 42 and 73 and twelve epochs per seed
 | `summary.csv`, `summary-by-*.csv`, `unet-summary.json` | Inspect aggregate results and separate effects by glacier, sensor and annotation quality. |
 | `paired-ablations.csv` | Compare filter and refinement settings scene by scene. The distance change uses pairs with two valid fronts and the missing change uses all scenes. |
 | `intensity-test.csv`, `intensity-summary.csv`, `intensity-paired.csv` | Isolate percentile scaling, clipping, and the minimum component length for the two unfiltered classical detectors at fixed thresholds. |
+| `zero-ablation-test.csv`, `zero-ablation-summary.csv` | Compare excluding and including zero values in the filter neighborhoods on all 122 test scenes. The test rescores the control masks from the classical run and checks them against its original scores. |
 | `matched-scenes.csv`, `full-coverage-comparison.csv` | Compare all methods on the exact same detected scenes for each U-Net seed, and report detection coverage on all 122 scenes. |
 | `unet-zone-summary.csv`, `*-median.png`, `*-worst.png`, `*-median-detected.png` | Inspect zone segmentation and front overlays. The figure choices follow the first U-Net seed's scene ranking within each glacier. I also show a median case among scenes with a detected U-Net front when available. |
 | `zone-case-diagnostics.csv` and `figures/zone-failures.png` | Check the predicted surface zones and remaining candidate front pixels in the first seed's hardest case on each test glacier. |

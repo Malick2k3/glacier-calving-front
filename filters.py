@@ -8,14 +8,14 @@ FILTERS = ("raw", "lee", "frost", "gamma_map")
 EPS = 1e-10
 
 
-def despeckle(image, method, size=5, looks=4.0, damping=2.0):
+def despeckle(image, method, size=5, looks=4.0, damping=2.0, *, exclude_zeros=True):
     if method == "raw":
         return image
     if method not in FILTERS or size < 3 or size % 2 == 0 or looks <= 0:
         raise ValueError("Expected a supported filter, an odd size >= 3 and positive looks")
     image = np.asarray(image, dtype=np.float32)
     valid = image > 0
-    weight = np.maximum(ndi.uniform_filter(valid.astype(np.float32), size), EPS)
+    weight = np.maximum(ndi.uniform_filter(valid.astype(np.float32), size), EPS) if exclude_zeros else 1
     mean = ndi.uniform_filter(image, size) / weight
     variance = np.maximum(ndi.uniform_filter(image**2, size) / weight - mean**2, 0)
     cv2 = variance / np.maximum(mean**2, EPS)
@@ -42,7 +42,9 @@ def despeckle(image, method, size=5, looks=4.0, damping=2.0):
             for dx in range(-radius, radius + 1):
                 neighbor = padded[radius + dy:radius + dy + image.shape[0],
                                   radius + dx:radius + dx + image.shape[1]]
-                kernel = (-damping * variation * np.hypot(dy, dx)).exp() * (neighbor > 0)
+                kernel = (-damping * variation * np.hypot(dy, dx)).exp()
+                if exclude_zeros:
+                    kernel *= neighbor > 0
                 numerator += kernel * neighbor
                 denominator += kernel
         result = (numerator / denominator.clamp_min(EPS)).cpu().numpy()
