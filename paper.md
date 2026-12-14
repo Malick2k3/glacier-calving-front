@@ -14,7 +14,7 @@ This study examines how speckle filtering affects the detection of marine-termin
 
 Tracing the boundary between glacier ice and water allows changes in a marine-terminating glacier to be tracked through time. Synthetic aperture radar (SAR) makes repeated monitoring possible through cloud and polar night. It also brings speckle, a granular variation that can produce spurious edges. Ice mélange can have radar returns similar to glacier ice, and a real front can contain several branches. These conditions make edge preservation and front selection distinct problems. [CaFFe benchmark](https://doi.org/10.5194/essd-14-4287-2022)
 
-I ask how much changing the speckle filter affects the front obtained by a fixed edge detector, and how the resulting classical pipelines compare with a model that learns surface zones. The original CaFFe paper compares two U-Net-based approaches. Subsequent studies use richer architectures and temporal sequences. A controlled single-scene comparison isolates the effects of three traditional filters, two edge detectors, and two stages of refinement. [CaFFe benchmark](https://doi.org/10.5194/essd-14-4287-2022) · [Multi-temporal calving front segmentation](https://arxiv.org/abs/2512.11560)
+I ask how much changing the speckle filter affects the front obtained by a fixed edge detector, and how the resulting classical pipelines compare with a model that learns surface zones. The original CaFFe paper compares two U-Net-based approaches. Dreier et al. (2025) extend calving-front segmentation to sequences of SAR images. A controlled single-scene comparison isolates the effects of three traditional filters, two edge detectors, and two stages of refinement. [CaFFe benchmark](https://doi.org/10.5194/essd-14-4287-2022) · [Dreier et al., 2025](https://arxiv.org/abs/2512.11560)
 
 ## 2. Data
 
@@ -34,7 +34,7 @@ A second ablation includes zeros in the local mean and variance of each filter a
 
 ![Before-and-after speckle filtering on a Crane Glacier training scene](figures/preprocessing-training-example.png)
 
-*Figure 1. CaFFe training scene from 9 November 2002. The cyan line shows the reference front. All four panels use the same brightness scale. Lee and Frost visibly suppress grain in this crop, while Gamma-MAP retains more bright variations. The held-out scenes show how these differences affect localization.*
+*Figure 1. Crane Glacier on 9 November 2002. All panels share a brightness scale. Lee and Frost visibly suppress grain, and Gamma-MAP retains more bright variations. SAR image and cyan reference front from [CaFFe, Gourmelon et al. (2022)](https://doi.org/10.1594/PANGAEA.940950), CC BY 4.0.*
 
 **Lee.** With local mean `μ`, observed variance `σ²`, and a squared speckle coefficient of variation `C² = 1/L`, the filter estimates signal variance as the nonnegative part of `(σ² − μ²C²)/(1 + C²)`. The resulting gain is the ratio of estimated signal variance to the observed variance. The gain determines how much the output favors the observed central intensity over the local mean. Homogeneous windows favor the mean and heterogeneous windows preserve more of the observation. [Lee, 1980](https://doi.org/10.1109/TPAMI.1980.4766994)
 
@@ -82,7 +82,7 @@ On the same detected scenes, U-Net has a lower pooled MDE than both classical ba
 
 ![Multiple false front candidates on Columbia Glacier](figures/columbia-front-overlay.png)
 
-*Figure 2. Columbia Glacier on 10 February 2014, selected as the median-distance case among detected fronts for U-Net seed 16. Cyan marks the reference, amber shows predictions, and white shows overlap. Line dilation is for display.*
+*Figure 2. Columbia Glacier on 10 February 2014, the median-distance detection for U-Net seed 16. Cyan marks the reference, amber shows predictions, and white shows overlap. Lines are widened for display. SAR image and reference front from [CaFFe, Gourmelon et al. (2022)](https://doi.org/10.1594/PANGAEA.940950), CC BY 4.0.*
 
 ### Filter and refinement ablation
 
@@ -136,7 +136,7 @@ For a closer look at missed fronts, I selected the scene with the highest penali
 
 ![Observed ocean underprediction and missing fronts on Columbia and Mapple](figures/zone-failures.png)
 
-*Figure 3. Columbia on 11 February 2016 and Mapple on 2 August 2013. Cyan traces the reference front on the SAR inputs. The middle panels show the CaFFe zone labels and the right panels show predictions from U-Net seed 16.*
+*Figure 3. Columbia on 11 February 2016 and Mapple on 2 August 2013. From left, SAR inputs with cyan reference fronts, reference zones, and U-Net seed 16 predictions. SAR images and reference annotations from [CaFFe, Gourmelon et al. (2022)](https://doi.org/10.1594/PANGAEA.940950), CC BY 4.0.*
 
 ## 5. Conclusion and limitations
 
@@ -155,3 +155,5 @@ The experiment uses the supplied search polygons, a common pixel window across r
 7. Kovesi, P. (2000). Phase congruency: a low-level image invariant. *Psychological Research*, 64, 136–148. [DOI](https://doi.org/10.1007/s004260000024)
 8. Márquez-Neila, P., Baumela, L., and Álvarez, L. (2014). A morphological approach to curvature-based evolution of curves and surfaces. *IEEE Transactions on Pattern Analysis and Machine Intelligence*, 36(1), 2–17. [DOI](https://doi.org/10.1109/TPAMI.2013.106)
 9. Ronneberger, O., Fischer, P., and Brox, T. (2015). U-Net: Convolutional networks for biomedical image segmentation. *MICCAI*, 234–241. [Paper](https://arxiv.org/abs/1505.04597)
+10. Dreier, M., Gourmelon, N., Pyles, D., Wu, F., Braun, M., Seehaus, T., Maier, A., and Christlein, V. (2025). Multi-temporal calving front segmentation. *arXiv*, 2512.11560. [Preprint](https://doi.org/10.48550/arXiv.2512.11560)
+11. European Space Agency. (n.d.). Speckle Filter Operator. *SNAP 10.0 documentation*. [Operator documentation](https://step.esa.int/main/wp-content/help/versions/10.0.0/snap-toolboxes/eu.esa.microwavetbx.sar.op.sar.processing.ui/operators/SpeckleFilterOp.html)
