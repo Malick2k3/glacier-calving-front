@@ -1,8 +1,14 @@
 # Glacier calving-front segmentation in SAR
 
-I compare three speckle filters, two classical edge pipelines, and a four-zone U-Net on CaFFe. The filters reduced ocean-area intensity variation by 14–22%. Under fixed detector settings, the lowest pooled front distance came from unfiltered phase congruency, at 2,347 m. My [paper](paper.md) interprets the results alongside detection coverage and includes error cases. The [proposal](proposal.md) connects the study to the course lectures and research literature.
+Computer Vision · Project 16 · El Hadji Malick Niang
 
-I published the [held-out results and per-scene data](results/README.md), the [exact scene split](split.json), and the [dataset card](dataset-card.md).
+This study compares Lee, Frost, and Gamma-MAP speckle filters with Canny and phase congruency, alongside a four-zone U-Net baseline. The filters reduced ocean-area intensity variation by 14–22%. Unfiltered phase congruency had the lowest pooled mean distance error among the classical configurations, at 2,347 m.
+
+| What to open | Contents |
+|---|---|
+| [Research paper](paper.md) and [proposal](proposal.md) | Research question, methods, results, figures, and references |
+| [Results index](results/README.md) and [zero-pixel ablation](results/zero-ablation-summary.csv) | Benchmark tables, per-scene measurements, and ablation results |
+| [Dataset card](dataset-card.md) and [split manifest](split.json) | CaFFe provenance and exact training, validation, and test splits |
 
 ## Reproduce the experiment
 
@@ -59,7 +65,7 @@ The default training command uses seeds 16, 42 and 73 and twelve epochs per seed
 
 I score line predictions at native resolution. Mean distance error pools both directions of nearest-neighbor distances over all successful scenes. Hausdorff distance takes the largest such distance per successful scene and I report its scene mean. I count missing predictions separately and give them zero Dice and IoU. The distance metrics are undefined for those cases. The separately recorded selection cost lets missing predictions affect validation model selection. I compute scene-mean overlap on one-pixel reference masks, showing dilation only in the visualization for legibility.
 
-The archived annotation codes are no-information 0, rock 64, glacier 127 and ocean 254. Front pixels use value 255. I use the released bounding polygon as a common front search region. Clause-by-clause alignment is in [the requirements checklist](requirements-check.md).
+The archived annotation codes are no-information 0, rock 64, glacier 127 and ocean 254. Front pixels use value 255. All methods use the released bounding polygon as the front search region.
 
 ## Data citation
 
